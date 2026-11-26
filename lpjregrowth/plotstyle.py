@@ -1,5 +1,6 @@
 """Consistent colormap sampling for experiment and PFT comparison figures."""
 import json
+from pathlib import Path
 from matplotlib import colormaps
 from matplotlib.colors import to_hex
 from .instructions import ConfigError
@@ -42,3 +43,16 @@ def component_palette(components, cmap_name='jet'):
     names = sorted(set(components))
     cmap = colormaps[cmap_name]
     return {name:to_hex(cmap(float(i/(len(names)-1) if len(names)>1 else .5))) for i,name in enumerate(names)}
+
+
+def plot_continental_boundaries(ax):
+    """Draw bundled longitude/latitude outlines, preserving the site map extent."""
+    data = Path(__file__).resolve().parent / 'data' / 'continental_boundaries.txt'
+    points = [tuple(map(float, line.split())) for line in data.read_text(encoding='utf-8').splitlines()]
+    longitude, latitude = zip(*points)
+    # NaN rows separate outlines, so Matplotlib never joins distinct segments.
+    xlim, ylim = ax.get_xlim(), ax.get_ylim()
+    ax.plot(longitude, latitude, color='0.4', linewidth=.7, zorder=0,
+            label='_nolegend_', scalex=False, scaley=False)
+    ax.set_xlim(xlim)
+    ax.set_ylim(ylim)

@@ -300,7 +300,7 @@ def plot(study):
     draw(diff,['comparison','region','variable'],'percent_difference','Percent ')
     options=study.config.get('analysis',{})
     # Every plotted observation is now an aggregated region, never a grid cell.
-    from .plotstyle import component_palette
+    from .plotstyle import component_palette, plot_continental_boundaries
     regioncolors=component_palette(sorted({r['region'] for r in regional}),options.get('plot_colormap','jet'))
     groups=defaultdict(list)
     for r in regional:
@@ -342,6 +342,7 @@ def plot(study):
     for name,points in regions.items():
         if name=='all' and len(regions)>1:continue
         ax.scatter([p[0] for p in points],[p[1] for p in points],s=18,label=name,alpha=.7,color=regioncolors.get(name))
+    plot_continental_boundaries(ax)
     ax.set(xlabel='Longitude',ylabel='Latitude',title='Selected grid-cell centres by region');ax.legend();ax.grid(alpha=.2);save(fig,'region_sites')
     # Remove only obsolete plots recorded as owned by the previous plotting run.
     scope=dest/'plot_scope.json'
