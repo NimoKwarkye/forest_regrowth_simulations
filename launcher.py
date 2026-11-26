@@ -15,13 +15,39 @@ def update():
         raise RuntimeError('uv must be available on PATH before updating.')
     if Path(git('rev-parse', '--show-toplevel')).resolve() != ROOT:
         raise RuntimeError('The tool must be the root of its own Git checkout.')
-    if git('status', '--porcelain'):
-        raise RuntimeError('Checkout has local changes. Commit or move them before updating; nothing was overwritten.')
+    if git('diff', '--name-only', '--diff-filter=U'):
+        raise RuntimeError('Resolve existing Git conflicts before updating.')
     git('rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}')
     before = git('rev-parse', 'HEAD')
-    subprocess.run(['git', '-C', str(ROOT), 'pull', '--ff-only'], check=True)
+    saved = None
+    if git('status', '--porcelain'):
+        import uuid
+        label = 'regrowth-update-' + uuid.uuid4().hex
+        git('stash', 'push', '--include-untracked', '-m', label)
+        saved = git('rev-parse', 'refs/stash')
+        print(f'Saved local changes in stash {saved}', flush=True)
+    try:
+        subprocess.run(['git', '-C', str(ROOT), 'pull', '--ff-only'], check=True)
+    finally:
+        # Restore even when pull fails. Apply first; drop only after success.
+        if saved:
+            try:
+                git('stash', 'apply', '--index', saved)
+            except (OSError, subprocess.CalledProcessError) as exc:
+                raise RuntimeError(
+                    f'Could not fully restore local changes. Stash {saved} is retained. '
+                    'Run git status and resolve conflicts; do not reapply blindly. '
+                    'Dependencies were not updated.') from exc
+            entries = git('stash', 'list', '--format=%gd %H').splitlines()
+            for entry in entries:
+                ref, oid = entry.split()
+                if oid == saved:
+                    git('stash', 'drop', ref)
+                    break
+            print('Restored local changes.', flush=True)
     subprocess.run(['uv', 'pip', 'install', '--python', sys.executable, '-r', str(ROOT/'requirements.txt')], check=True)
     print(f'Updated {before[:12]} -> {git("rev-parse", "HEAD")[:12]}')
+
 
 def main():
     args = sys.argv[1:]

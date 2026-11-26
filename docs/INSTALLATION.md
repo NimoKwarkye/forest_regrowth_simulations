@@ -31,11 +31,21 @@ regrowth version
 regrowth update
 ```
 
-Update requires a clean Git checkout with a configured upstream branch, and uv on
-PATH. It uses git pull --ff-only and refreshes dependencies. It never resets local
-changes or edits external study configurations. If dependency installation fails
-after the pull, the code is already updated; fix the dependency issue and rerun.
-New configuration settings still need intentional changes to your study.
+Update requires a configured upstream branch and uv on PATH. It automatically
+stashes tracked edits and untracked files (ignored files are left in place), runs
+`git pull --ff-only`, then reapplies the exact stash, including staged changes.
+The temporary stash is dropped only after successful restoration. Existing stashes
+are left alone. Dependencies are refreshed after changes are restored.
+
+If pulling fails, the command still attempts to restore your changes. If restoring
+fails, it retains the stash, prints its commit ID and stops before dependency
+installation. Inspect `git status` and resolve conflicts; do not blindly apply the
+stash again over a partial restoration. An existing conflict blocks the update.
+Local commits are not stashed: divergent history still requires manual resolution.
+If dependency installation fails, the code is already updated and local changes
+restored; fix the dependency issue and retry. New configuration settings still need
+intentional changes to your study. Local code edits can change the updated code's
+behavior, so keep study configurations outside the checkout where possible.
 
 Prepared executions already contain snapshots of controller code. However, Python
 dependencies remain shared: update between batches when no simulation/postprocessing
