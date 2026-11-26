@@ -331,10 +331,10 @@ def plot(study):
         for (region,var),items in grouped.items():
             group=list(items.values());fig,ax=plt.subplots(figsize=(9,5))
             ages=sorted({age for r,age in group})
-            ac=component_palette([str(a) for a in ages],options.get('plot_colormap','jet'))
+            ac=component_palette(ages,options.get('plot_colormap','jet'))
             for age in ages:
                 series=sorted([r for r,a in group if a==age],key=lambda r:values[r['experiment_id']])
-                ax.plot([scale*values[r['experiment_id']] for r in series],[float(r['mean']) for r in series],marker='o',label=f'Age {age}',color=ac[str(age)])
+                ax.plot([scale*values[r['experiment_id']] for r in series],[float(r['mean']) for r in series],marker='o',label=f'Age {age}',color=ac[age])
             ax.set(xlabel=(representative['scenario']['sweep_parameter']+' (% of baseline)' if multiplier else representative['scenario']['sweep_parameter']),ylabel=group[0][0]['unit'],title=f'{family}: {var} in {region}')
             ax.legend(fontsize=8);ax.grid(alpha=.2);save(fig,f'response_{family}_{region}_{var}')
     fig,ax=plt.subplots(figsize=(10,5))
