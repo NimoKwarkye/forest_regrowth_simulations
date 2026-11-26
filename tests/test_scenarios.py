@@ -19,6 +19,26 @@ class ScenarioTests(Fixture):
         self.settings['comparisons']={'climate':{'experiments':['historical','recycled'],'baseline':'historical','regions':['north'],'vary':['climate']}}
         self.save_settings()
 
+    def test_sweep_labels_use_percent_only_for_multipliers(self):
+        from lpjregrowth.scenario_analysis import experiment_label
+        self.settings['scenarios']=[{'id':'sla','sweep':{'parameter':'sla','pfts':['BNE'],'multipliers':[.75,1,1.25]}},
+                                    {'id':'absolute','sweep':{'parameter':'sla','pfts':['BNE'],'values':[9]}}]
+        self.save_settings()
+        self.assertEqual([experiment_label(self.study,e) for e in self.study.experiments],
+                         ['sla_75%','sla_100%','sla_125%','sla_9'])
+
+    def test_forcing_palette_spans_jet_despite_sweep_variants(self):
+        from lpjregrowth.scenario_analysis import palette
+        from matplotlib import colormaps
+        from matplotlib.colors import to_hex
+        self.setup_scenarios()
+        self.settings['scenarios'].append({'id':'sla','sweep':{'parameter':'sla','pfts':['BNE'],'multipliers':[.75,1,1.25]}})
+        self.save_settings()
+        colors=palette(self.study)
+        self.assertEqual(colors['historical'],to_hex(colormaps['jet'](0.0)))
+        self.assertEqual(colors['recycled'],to_hex(colormaps['jet'](1.0)))
+        self.assertEqual(colors['sla_2'],to_hex(colormaps['jet'](.5)))
+
     def test_climate_window_mapping(self):
         result=climate_settings({'mode':'recycle','window_start':1980,'window_end':2000,'apply_from':2001},{'mode':'fixed_year','reference_year':1850,'apply_from':2005},1901,2100)
         self.assertEqual(result['extend_climate_nyears'],21)

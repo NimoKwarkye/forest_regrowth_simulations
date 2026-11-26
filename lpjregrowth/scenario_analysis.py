@@ -202,6 +202,22 @@ def analyze(study,ids=None):
     return str(dest)
 
 
+def sweep_is_multiplier(study, experiment):
+    family=experiment['scenario'].get('sweep_family')
+    return any(raw.get('id')==family and 'multipliers' in raw.get('sweep',{})
+               for raw in study.config.get('scenarios',[]))
+
+
+def experiment_label(study, experiment):
+    scenario=experiment['scenario']
+    if 'sweep_value' in scenario:
+        value=scenario['sweep_value']
+        if sweep_is_multiplier(study,experiment):
+            return f"{scenario['sweep_parameter']}_{value*100:g}%"
+        return f"{scenario['sweep_parameter']}_{value:g}"
+    return scenario.get('label',experiment['id'])
+
+
 def palette(study):
     from matplotlib import colormaps
     from matplotlib.colors import to_hex
@@ -222,12 +238,30 @@ def palette(study):
         scientific=[{k:v for k,v in e.items() if k not in ('scenario','forcing')} for e in exps]
         numeric,detail=experiment_palette(scientific,study.config.get('analysis',{}).get('plot_colormap','jet'))
         if detail['mode']=='numeric' and all(e['scenario'].get('climate')==exps[0]['scenario'].get('climate') and e['scenario'].get('co2')==exps[0]['scenario'].get('co2') and e['scenario'].get('pft_overrides')==exps[0]['scenario'].get('pft_overrides') and e['scenario'].get('landuse')==exps[0]['scenario'].get('landuse') for e in exps):candidates.append(numeric)
+    # Sample related forcing treatments over the full colormap, independently
+    # of the number of allometry variants elsewhere in the study. Overlapping
+    # comparisons share a palette so the same treatment keeps its color.
+    forcing_groups=[]
+    for spec in comparisons(study).values():
+        exps=[e for e in study.experiments if e['id'] in spec['experiments']]
+        if any('sweep_family' in e['scenario'] for e in exps):continue
+        if not any(len({json.dumps(e['scenario'].get(k),sort_keys=True) for e in exps})>1 for k in ('climate','co2')):continue
+        group=set(spec['experiments'])
+        while any(group & existing for existing in forcing_groups):
+            for existing in list(forcing_groups):
+                if group & existing:
+                    group |= existing;forcing_groups.remove(existing)
+        forcing_groups.append(group)
+    forcing_ids=set().union(*forcing_groups) if forcing_groups else set()
+    for group in forcing_groups:
+        ordered=[eid for eid in ids if eid in group]
+        for i,eid in enumerate(ordered):colors[eid]=to_hex(cmap(float(i/(len(ordered)-1) if len(ordered)>1 else .5)))
     # A shared baseline cannot carry two contradictory numeric color scales.
     proposed=defaultdict(set)
     for candidate in candidates:
         for eid,color in candidate.items():proposed[eid].add(color)
     for candidate in candidates:
-        if all(len(proposed[eid])==1 for eid in candidate):colors.update(candidate)
+        if not (set(candidate) & forcing_ids) and all(len(proposed[eid])==1 for eid in candidate):colors.update(candidate)
     return colors
 
 
@@ -238,7 +272,7 @@ def plot(study):
     root=study.root/'results';meta=json.loads((root/'analysis.json').read_text())
     if meta.get('scenario_signature')!=signature(study):raise ConfigError('Configuration changed; rerun analyze')
     dest=study.root/'figures';dest.mkdir(exist_ok=True);colors=palette(study);files=[]
-    labels={e['id']:e['scenario'].get('label',e['id']) for e in study.experiments}
+    labels={e['id']:experiment_label(study,e) for e in study.experiments}
     def save(fig,name):
         from matplotlib.ticker import MaxNLocator
         for ax in fig.axes:
@@ -285,6 +319,9 @@ def plot(study):
     cutyears={e['id']:child(study,e).cut_year for e in study.experiments}
     wanted=set(options.get('summary_ages',[0,20,40,60,80,100,120]))
     for family,values in families.items():
+        representative=next(e for e in study.experiments if e['id'] in values)
+        multiplier=sweep_is_multiplier(study,representative)
+        scale=100 if multiplier else 1
         grouped=defaultdict(dict)
         for r in regional:
             eid=r['experiment_id']
@@ -297,8 +334,8 @@ def plot(study):
             ac=component_palette([str(a) for a in ages],options.get('plot_colormap','jet'))
             for age in ages:
                 series=sorted([r for r,a in group if a==age],key=lambda r:values[r['experiment_id']])
-                ax.plot([values[r['experiment_id']] for r in series],[float(r['mean']) for r in series],marker='o',label=f'Age {age}',color=ac[str(age)])
-            ax.set(xlabel='Sweep value (multiplier or absolute, as configured)',ylabel=group[0][0]['unit'],title=f'{family}: {var} in {region}')
+                ax.plot([scale*values[r['experiment_id']] for r in series],[float(r['mean']) for r in series],marker='o',label=f'Age {age}',color=ac[str(age)])
+            ax.set(xlabel=(representative['scenario']['sweep_parameter']+' (% of baseline)' if multiplier else representative['scenario']['sweep_parameter']),ylabel=group[0][0]['unit'],title=f'{family}: {var} in {region}')
             ax.legend(fontsize=8);ax.grid(alpha=.2);save(fig,f'response_{family}_{region}_{var}')
     fig,ax=plt.subplots(figsize=(10,5))
     regions=json.loads((root/'region_sites.json').read_text())
@@ -315,7 +352,7 @@ def plot(study):
             path=Path(old).resolve()
             if path.parent==dest.resolve() and path.suffix in ('.png','.pdf') and path not in current:
                 path.unlink(missing_ok=True)
-    atomic_json(scope,{'files':files,'experiment_colors':colors,'region_colors':regioncolors,
+    atomic_json(scope,{'files':files,'experiment_colors':colors,'experiment_labels':labels,'colormap':options.get('plot_colormap','jet'),'region_colors':regioncolors,
         'individual_sites':[],'aggregation':'Regional means using configured area weights; selected cells only, excluding rectangle gaps.',
         'scenario_signature':signature(study)})
     return files

@@ -234,3 +234,12 @@ obsolete PNG/PDF files listed in the previous plot manifest are removed on replo
 User files not listed in that manifest are retained. Empty regions retain zero
 summaries and zero weight. No model rerun is required: rerun analyze then plot using
 the same study and archived executions.
+
+Multiplier sweep legends use percentages of the baseline (for example sla_75%,
+sla_100%, sla_125%); absolute-value sweeps keep their actual numeric values.
+Parameter-response axes use the same percentage convention. Related climate/CO2
+comparisons sample equidistant colors across the configured colormap (jet by
+default), independently of unrelated sweeps. Overlapping forcing comparisons share
+one treatment palette; a subset therefore retains its colors rather than resampling
+its endpoints. Shared forcing colors take precedence over conflicting management
+color scales. plot_scope.json records the resolved labels, colormap and colors.
