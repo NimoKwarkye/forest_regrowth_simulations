@@ -343,7 +343,7 @@ def plot(study):
         if name=='all' and len(regions)>1:continue
         ax.scatter([p[0] for p in points],[p[1] for p in points],s=18,label=name,alpha=.7,color=regioncolors.get(name))
     plot_continental_boundaries(ax)
-    ax.set(xlabel='Longitude',ylabel='Latitude',title='Selected grid-cell centres by region');ax.legend();ax.grid(alpha=.2);save(fig,'region_sites')
+    ax.set(xlim=(-180,180),ylim=(-90,90),xlabel='Longitude',ylabel='Latitude',title='Selected grid-cell centres by region');ax.legend();ax.grid(alpha=.2);save(fig,'region_sites')
     # Remove only obsolete plots recorded as owned by the previous plotting run.
     scope=dest/'plot_scope.json'
     if scope.exists():
