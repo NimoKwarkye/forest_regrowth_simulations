@@ -11,7 +11,7 @@ from .workflow import Store, prepare, refresh, submit_execution
 
 def main(argv=None):
     parser=argparse.ArgumentParser(description='LPJ-GUESS regrowth and multi-site scenario experiments on Slurm')
-    parser.add_argument('command',choices=['validate','generate','prepare','submit','status','collect','analyze','plot','adopt-jobs','clean'])
+    parser.add_argument('command',choices=['prepare-inputs','validate','generate','prepare','submit','status','collect','analyze','plot','adopt-jobs','clean'])
     parser.add_argument('--yes',action='store_true',help='For clean: execute the previewed deletion')
     parser.add_argument('--include-archives',action='store_true',help='For clean: also remove final and partial archives')
     parser.add_argument('--study',type=Path)
@@ -27,7 +27,12 @@ def main(argv=None):
     parser.add_argument('--finish-job')
     args=parser.parse_args(argv)
     try:
-        if args.execution:
+        if args.command == 'prepare-inputs':
+            if not args.study or args.execution or args.experiments:
+                raise ConfigError('prepare-inputs requires --study and prepares the complete domain')
+            from .chapman_inputs import prepare as prepare_inputs
+            result = prepare_inputs(args.study, dry_run=args.dry_run)
+        elif args.execution:
             if args.command=='collect':
                 from .collect import collect
                 result={'would_collect':str(args.execution)} if args.dry_run else collect(args.execution)

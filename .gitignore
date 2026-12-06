@@ -40,3 +40,5 @@ append_runfiles.sh
 # Prepared Chapman inputs and run products are reproducible, not source files.
 /prepared-chapman/
 /chapman-workspace/
+
+/prepared-chapman-natural-history/

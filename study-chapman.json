@@ -2,7 +2,7 @@
   "cluster": "examples/cluster.json",
   "ins_directory": "/bg/data/lpj/kwarkye-n/simulations/eu_to_global/forest_regrowth/test_2",
   "main_ins": "guess.ins",
-  "gridlist": "prepared-chapman/gridlist.txt",
+  "gridlist": "prepared-chapman-natural-history/gridlist.txt",
   "model_source": "/bg/home/kwarkye-n/eu_applications/svn_eu/european_applications",
   "experiments": "examples/scenario-management.csv",
   "input_module": "cfx",
@@ -146,7 +146,8 @@
       "ndep": {
         "reference_year": 1901,
         "apply_from": 1901
-      }
+      },
+      "landuse_product": "dynamic"
     },
     {
       "id": "FF",
@@ -166,21 +167,23 @@
       "ndep": {
         "reference_year": 2020,
         "apply_from": 2021
-      }
+      },
+      "landuse_product": "dynamic"
     }
   ],
   "comparisons": {},
   "regeneration": "natural",
   "prepared_landuse": {
-    "dynamic": "prepared-chapman/landuse_dynamic.txt"
+    "dynamic": "prepared-chapman-natural-history/landuse_dynamic.txt",
+    "reference": "prepared-chapman-natural-history/landuse_reference.txt"
   },
   "chapman": {
     "source_gridlist": "F:/post_doc/guess_model/gridlist_hurtt_RNDM_midpoint_S0_state_ok_growthcurve_regrowth_overlap.txt",
     "source_raster": "F:/post_doc/forest_regrowth/growthcurve_regrowth.tif",
     "source_landuse": "F:/post_doc/guess_model/net_lu_hilda_global.txt",
-    "prepared_directory": "prepared-chapman",
-    "parameters": "prepared-chapman/parameters.csv",
-    "reference_forest": "prepared-chapman/forest_reference.csv",
+    "prepared_directory": "prepared-chapman-natural-history",
+    "parameters": "prepared-chapman-natural-history/parameters.csv",
+    "reference_forest": "prepared-chapman-natural-history/forest_reference.csv",
     "expected_sites": 12297,
     "carbon_fraction": 0.5,
     "reference_year": 1900,
@@ -191,7 +194,9 @@
     "source_landuse_last_year": 2020,
     "outside_source_years": "hold_boundary",
     "fixed_experiment": "CF",
-    "transient_experiment": "FF"
+    "transient_experiment": "FF",
+    "forest_to_natural_until": 1899,
+    "landuse_reference_year": 1900
   },
   "additional_ins": [
     "crop_n_hilda_plus.ins"

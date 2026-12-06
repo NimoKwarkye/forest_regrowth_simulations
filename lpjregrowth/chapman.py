@@ -24,6 +24,9 @@ def chapman_carbon(age, parameters, carbon_fraction):
 
 def validate_design(study):
     c = study.config['chapman']
+    for value in study.config.get('prepared_landuse', {}).values():
+        if (resolve_path(value, study.path.parent).parent / 'INCOMPLETE').exists():
+            raise ConfigError('Prepared inputs are incomplete; finish preparation before simulation')
     if len(study.records) != c['expected_sites']:
         raise ConfigError('Chapman experiment must simulate the entire configured overlap grid')
     if not 0 < c['carbon_fraction'] <= 1 or not 0 <= c['minimum_forest_fraction'] < 1:
@@ -36,6 +39,8 @@ def validate_design(study):
         raise ConfigError('Chapman whole-domain analysis requires cell area weights')
     if max(study.config['analysis']['summary_ages']) > study.last_year-study.cut_year:
         raise ConfigError('Simulation does not reach all requested summary ages')
+    if len({exp['scenario'].get('landuse_product', 'dynamic') for exp in study.experiments}) > 1:
+        raise ConfigError('The fixed/transient forcing pair must use the same land-use product')
     for exp in study.experiments:
         if exp['scenario']['mode'] != 'controlled_landuse' or 'sites' in exp['scenario']:
             raise ConfigError('Chapman scenarios require controlled_landuse and the full simulation grid')
@@ -196,7 +201,7 @@ def analyze(study, ids=None):
         'model_definition':study.config['biomass']['definition'],
         'limitations':['Chapman curves have no calendar-year forcing dimension or supplied fit uncertainty.',
           'Net land-cover fractions omit hidden gross turnover.',
-          '2041 extends beyond observations: land use held after 2020, FF weather recycled after 2023, CO2 held after 2022 and N deposition after 2020.',
+          '2041 extends beyond observations: dynamic land use holds 2020; reference land use holds 1900; FF weather recycles after 2023, CO2 holds 2022 and N deposition holds 2020.',
           'Age 0 model output may include growth during the reset year; it is not an instantaneous bare-ground measurement.',
           'Forest-density values are undefined without FOREST area; gridcell forest contribution is zero.',
           'Nonforest crops use the supplied crop_n_hilda_plus profile with latitude-appropriate default rainfed crop fractions; crop-specific area histories are unavailable.',

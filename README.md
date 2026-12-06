@@ -385,3 +385,5 @@ regrowth plot --study /path/to/study-scenario.json
 No model rerun is needed for this plotting change.
 
 Chapman–Richards comparison with a common 1901 clearcut, dynamic land use, and paired forcing: see [docs/CHAPMAN_EXPERIMENT.md](docs/CHAPMAN_EXPERIMENT.md) and [study-chapman.json](study-chapman.json).
+
+Prepare Chapman land-use inputs (FOREST moved to NATURAL through 1899, plus dynamic and fixed-1900 products): `python regrowth.py prepare-inputs --study study-chapman.json`. See [the experiment instructions](docs/CHAPMAN_EXPERIMENT.md#prepare-and-run).

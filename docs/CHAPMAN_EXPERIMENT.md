@@ -12,12 +12,20 @@ prepared inputs. The original `study.json` and original input files are unchange
   one common clearcut, no planting, no periodic cuts, fire/background disturbance
   suppressed during recovery. Land-use transitions continue. `NATURAL` is a separate
   land-cover class: its tree carbon is not included in the forest comparison.
-- Both runs share pre-1901 forcing and the same annual HILDA net fractions. The CF
+- Both runs share pre-1901 forcing and the same prepared HILDA net fractions. The CF
   treatment repeats 1901–1910 weather from 1901 and freezes CO2 and N deposition
   at their 1901 values. FF uses historical forcing followed by an explicit extension:
   repeat 1994–2023 weather after 2023; hold CO2 at 2022 after 2022 and N deposition
   at 2020 after 2020. Neither is a future climate projection.
-- Land fractions are held at 2020 values after 2020. The six supplied classes are
+- In both prepared land-use products, FOREST is added to NATURAL and FOREST is
+  set to zero for 1800–1899. Other fractions retain their source values. The dynamic
+  product uses the original annual fractions from 1900 through 2020, then holds
+  2020. The reference product repeats the original 1900 fractions from 1900 through
+  2041. This freezes every land-cover column, not only forest.
+- Restoring FOREST in 1900 is a model land-cover transition, not merely renaming
+  mature forest. The existing 1901 clearcut remains configured. Interpretation of
+  the pre-cut forest state must account for the model's 1900 transition handling.
+- The six supplied classes are
   enabled. The existing `crop_n_hilda_plus.ins` profile supplies crop definitions;
   in the absence of crop-specific fractions, `frac_fixed_default_crops=1` uses the
   model's suitable rainfed defaults. External gross transitions and wood-harvest
@@ -68,20 +76,50 @@ unplanned periodic management cuts. The original controlled-regrowth checks rema
 
 ## Prepare and run
 
-The full inputs have already been prepared locally in `prepared-chapman/`. To prepare
+The updated inputs are prepared in `prepared-chapman-natural-history/`. The earlier
+`prepared-chapman/` directory is retained unchanged. To prepare
 a fresh copy elsewhere, run `pip install -r requirements-chapman.txt`, update the three `chapman.source_*`
 paths, then run:
 
 ```bash
+python regrowth.py prepare-inputs --study study-chapman.json
+# Equivalent standalone script:
 python prepare_chapman.py --study study-chapman.json
 ```
 
-Preparation refuses to overwrite an existing output directory. It checks all four
+Preparation refuses to overwrite an existing output directory. On Windows it retries
+a busy-directory rename and can publish checksum-verified file copies instead. An
+`INCOMPLETE` marker prevents simulation generation from using a partial copy; a
+failed publication retains the complete staged product for recovery. It checks all four
 raster bands at every point, preserves gridlist order and trailing site fields,
 checks complete 1800–2020 land-use histories, and records source/product SHA256 hashes.
-Copy `prepared-chapman/`, the config, and the updated tool to the cluster together;
+Copy `prepared-chapman-natural-history/`, the config, and the updated tool to the cluster together;
 analysis does not need the original raster or its Windows path. Preparation data
 and simulation results are excluded from Git.
+
+The command runs before loading any cluster instructions, so preparation works locally
+without the Linux model directories. `--dry-run` prints the intended years and output
+paths without loading raster dependencies or writing files. The implementation is
+`lpjregrowth/chapman_inputs.py`; `prepare_chapman.py` is a convenient wrapper.
+
+Both simulation land-use files have exactly the supplied column order, a whitespace
+separator and decimal numeric years (for example `1900.0`):
+
+```text
+Lon Lat Year URBAN CROPLAND PASTURE FOREST NATURAL BARREN
+```
+
+Unchanged source fraction tokens retain their precision. Tiny numerical values just
+outside [0,1] are clamped within the existing tolerance. No CSV delimiters, extra
+columns or comment lines are added. `forest_reference.csv` remains separate site
+selection metadata; it is not a land-use file supplied to LPJ-GUESS.
+
+`prepared_landuse.dynamic` points to `landuse_dynamic.txt` and
+`prepared_landuse.reference` points to `landuse_reference.txt`. Each controlled-landuse
+scenario chooses one with `"landuse_product": "dynamic"` or `"reference"`. CF and FF
+currently both select dynamic, preserving the environmental forcing comparison.
+To run that pair under reference land use, set both to reference. Different land-use
+histories between CF and FF would confound the forcing contrast and are rejected.
 
 The configuration retains the established cluster paths. Existing placeholder
 partitions still need real values in `examples/cluster.json`. The new config leaves

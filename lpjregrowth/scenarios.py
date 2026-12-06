@@ -88,7 +88,7 @@ def expand(study):
         identifier(name); region_sites(study.records,r)
     bases={e['id']:e for e in study.experiments}
     result=[]
-    allowed={'id','base','sites','climate','co2','pft_overrides','sweep','management','landuse','mode','label','ndep'}
+    allowed={'id','base','sites','climate','co2','pft_overrides','sweep','management','landuse','mode','label','ndep','landuse_product'}
     for raw in c['scenarios']:
         if set(raw)-allowed:
             raise ConfigError(f'Unknown scenario fields: {set(raw)-allowed}')
@@ -121,6 +121,8 @@ def expand(study):
             v.pop('sweep',None)
             mode=v.get('mode','controlled_regrowth')
             if mode not in ('controlled_regrowth','controlled_landuse','landuse_change'): raise ConfigError('Unknown scenario mode')
+            if 'landuse_product' in v and (mode != 'controlled_landuse' or v['landuse_product'] not in ('reference','dynamic')):
+                raise ConfigError('landuse_product requires controlled_landuse and reference or dynamic')
             v['mode']=mode
             settings=climate_settings(v.get('climate',{}),v.get('co2',{}),study.first_year,study.last_year)
             ndep = v.get('ndep', {})
@@ -192,8 +194,12 @@ def input_overrides(study, exp, dest):
     if prepared:
         import shutil
         key='dynamic' if v.get('mode') in ('landuse_change','controlled_landuse') else 'forest_only'
+        if v.get('mode') == 'controlled_landuse':
+            key = v.get('landuse_product', 'dynamic')
         if key not in prepared:raise ConfigError(f'Missing prepared_landuse.{key}')
         source=resolve_path(prepared[key],study.path.parent)
+        if (source.parent / 'INCOMPLETE').exists():
+            raise ConfigError(f'Prepared inputs are incomplete: {source.parent}')
         target=dest/'inputs'/'prepared_landuse.txt';target.parent.mkdir(parents=True,exist_ok=True)
         shutil.copy2(source,target);replacements['file_lu']=target.as_posix()
         if key=='forest_only' or v.get('mode')=='controlled_landuse':
