@@ -81,11 +81,13 @@ def parse_file(path):
 
 
 class Instructions:
-    def __init__(self, main):
+    def __init__(self, main, additional=()):
         self.main = Path(main).resolve()
         self.files = {}
         self.nodes = []
         self._expand(self.main, [])
+        for path in additional:
+            self._expand(Path(path), [], skip_loaded=True)
         self.definitions = {}
         self.globals = {}
         self.params = {}
@@ -101,16 +103,18 @@ class Instructions:
                 elif tokens:
                     self.globals[tokens[0]] = tokens[1:]
 
-    def _expand(self, path, stack):
+    def _expand(self, path, stack, skip_loaded=False):
         path = path.resolve()
         if path in stack:
             raise ConfigError('Import cycle: ' + ' -> '.join(map(str, stack + [path])))
+        if skip_loaded and path in self.files:
+            return
         if not path.is_file():
             raise ConfigError(f'Missing instruction file: {path}')
         self.files[path] = path.read_text(encoding='utf-8-sig')
         for node in parse_file(path):
             if node.kind == 'import':
-                self._expand(path.parent / node.name, stack + [path])
+                self._expand(path.parent / node.name, stack + [path], skip_loaded)
             else:
                 self.nodes.append(node)
 

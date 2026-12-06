@@ -1,0 +1,199 @@
+{
+  "cluster": "examples/cluster.json",
+  "ins_directory": "/bg/data/lpj/kwarkye-n/simulations/eu_to_global/forest_regrowth/test_2",
+  "main_ins": "guess.ins",
+  "gridlist": "prepared-chapman/gridlist.txt",
+  "model_source": "/bg/home/kwarkye-n/eu_applications/svn_eu/european_applications",
+  "experiments": "examples/scenario-management.csv",
+  "input_module": "cfx",
+  "stand": "Forest",
+  "management": "Forest_management",
+  "selection": [],
+  "selection_note": "Model-determined establishment from included PFTs; no regional planting selection. Climate establishment limits enforced. Density experiments omitted in natural mode.",
+  "baseline": "baseline",
+  "cut_year": 1901,
+  "first_year": 1800,
+  "last_year": 2041,
+  "killgrass_at_cc": 0,
+  "disturbance_audit_confirmed": true,
+  "landcover_audit_confirmed": false,
+  "executable_compatibility_confirmed": false,
+  "biomass": {
+    "kind": "carbon",
+    "definition_reviewed": true,
+    "definition": "Live TREE carbon in FOREST patches: 0.78*(cmass_leaf+cmass_wood), matching existing model woody-PFT AGB convention; excludes grass and non-FOREST land cover. The 0.78 factor is an approximation."
+  },
+  "validation": {
+    "harvest_tolerance": 1e-08,
+    "fatal_log_patterns": [
+      "\\bFATAL\\b",
+      "mass balance error"
+    ]
+  },
+  "analysis": {
+    "grid_resolution_degrees": [
+      0.5,
+      0.5
+    ],
+    "plot_max_sites": 10,
+    "summary_ages": [
+      0,
+      20,
+      40,
+      60,
+      80,
+      100,
+      120,
+      140
+    ],
+    "plot_colormap": "jet"
+  },
+  "outputs": [
+    {
+      "variable": "aboveground_carbon",
+      "keyword": "file_agb_gridcell",
+      "file": "agb_gridcell.out",
+      "unit": "kg C m-2",
+      "area_basis": "per unit grid-cell area; sum of model woody PFT columns",
+      "key": [
+        "Lon",
+        "Lat",
+        "Year"
+      ],
+      "year_column": "Year",
+      "values": "TREE_PFTS",
+      "records_per_site_year": 1,
+      "nonnegative": true,
+      "role": "biomass"
+    },
+    {
+      "variable": "clearcut_wood_carbon",
+      "keyword": "file_cmass_wood_clearcut_sts",
+      "file": "cmass_wood_clearcut_sts.out",
+      "unit": "kg C m-2 yr-1",
+      "area_basis": "per unit forest stand-type area",
+      "key": [
+        "Lon",
+        "Lat",
+        "Year"
+      ],
+      "year_column": "Year",
+      "values": [
+        "Forest"
+      ],
+      "records_per_site_year": 1,
+      "nonnegative": true,
+      "role": "harvest_event"
+    },
+    {
+      "variable": "harvest_wood_carbon",
+      "keyword": "file_cmass_wood_harv_sts",
+      "file": "cmass_wood_harv_sts.out",
+      "unit": "kg C m-2 yr-1",
+      "area_basis": "per unit forest stand-type area",
+      "key": [
+        "Lon",
+        "Lat",
+        "Year"
+      ],
+      "year_column": "Year",
+      "values": [
+        "Forest"
+      ],
+      "records_per_site_year": 1,
+      "nonnegative": true,
+      "role": "harvest_total"
+    },
+    {
+      "variable": "forest_age_carbon",
+      "keyword": "file_forest_age",
+      "file": "forest_age.out",
+      "unit": "kg C m-2",
+      "area_basis": "per forest area of exact patch age; Area is gridcell fraction",
+      "key": [
+        "Lon",
+        "Lat",
+        "Year",
+        "Age"
+      ],
+      "year_column": "Year",
+      "values": [
+        "AGC"
+      ],
+      "nonnegative": true,
+      "role": "forest_age",
+      "records_per_site_year": "variable"
+    }
+  ],
+  "workspace": "chapman-workspace",
+  "regions": {},
+  "scenarios": [
+    {
+      "id": "CF",
+      "mode": "controlled_landuse",
+      "label": "Fixed early environment; dynamic land use",
+      "climate": {
+        "mode": "recycle",
+        "window_start": 1901,
+        "window_end": 1910,
+        "apply_from": 1901
+      },
+      "co2": {
+        "mode": "fixed_year",
+        "reference_year": 1901,
+        "apply_from": 1901
+      },
+      "ndep": {
+        "reference_year": 1901,
+        "apply_from": 1901
+      }
+    },
+    {
+      "id": "FF",
+      "mode": "controlled_landuse",
+      "label": "Transient historical environment with explicit extension",
+      "climate": {
+        "mode": "recycle",
+        "window_start": 1994,
+        "window_end": 2023,
+        "apply_from": 2024
+      },
+      "co2": {
+        "mode": "fixed_year",
+        "reference_year": 2022,
+        "apply_from": 2023
+      },
+      "ndep": {
+        "reference_year": 2020,
+        "apply_from": 2021
+      }
+    }
+  ],
+  "comparisons": {},
+  "regeneration": "natural",
+  "prepared_landuse": {
+    "dynamic": "prepared-chapman/landuse_dynamic.txt"
+  },
+  "chapman": {
+    "source_gridlist": "F:/post_doc/guess_model/gridlist_hurtt_RNDM_midpoint_S0_state_ok_growthcurve_regrowth_overlap.txt",
+    "source_raster": "F:/post_doc/forest_regrowth/growthcurve_regrowth.tif",
+    "source_landuse": "F:/post_doc/guess_model/net_lu_hilda_global.txt",
+    "prepared_directory": "prepared-chapman",
+    "parameters": "prepared-chapman/parameters.csv",
+    "reference_forest": "prepared-chapman/forest_reference.csv",
+    "expected_sites": 12297,
+    "carbon_fraction": 0.5,
+    "reference_year": 1900,
+    "minimum_forest_fraction": 0.3,
+    "sample_size": 10,
+    "random_seed": 1901,
+    "source_landuse_first_year": 1800,
+    "source_landuse_last_year": 2020,
+    "outside_source_years": "hold_boundary",
+    "fixed_experiment": "CF",
+    "transient_experiment": "FF"
+  },
+  "additional_ins": [
+    "crop_n_hilda_plus.ins"
+  ]
+}

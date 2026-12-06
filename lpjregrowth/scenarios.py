@@ -88,7 +88,7 @@ def expand(study):
         identifier(name); region_sites(study.records,r)
     bases={e['id']:e for e in study.experiments}
     result=[]
-    allowed={'id','base','sites','climate','co2','pft_overrides','sweep','management','landuse','mode','label'}
+    allowed={'id','base','sites','climate','co2','pft_overrides','sweep','management','landuse','mode','label','ndep'}
     for raw in c['scenarios']:
         if set(raw)-allowed:
             raise ConfigError(f'Unknown scenario fields: {set(raw)-allowed}')
@@ -120,9 +120,16 @@ def expand(study):
         for v in variants:
             v.pop('sweep',None)
             mode=v.get('mode','controlled_regrowth')
-            if mode not in ('controlled_regrowth','landuse_change'): raise ConfigError('Unknown scenario mode')
+            if mode not in ('controlled_regrowth','controlled_landuse','landuse_change'): raise ConfigError('Unknown scenario mode')
             v['mode']=mode
             settings=climate_settings(v.get('climate',{}),v.get('co2',{}),study.first_year,study.last_year)
+            ndep = v.get('ndep', {})
+            if ndep:
+                if set(ndep) != {'reference_year', 'apply_from'} or any(type(ndep[k]) is not int for k in ndep):
+                    raise ConfigError('ndep requires integer reference_year and apply_from')
+                if not 1850 <= ndep['reference_year'] <= 2100 or not study.first_year <= ndep['apply_from'] <= study.last_year:
+                    raise ConfigError('Invalid nitrogen deposition forcing years')
+                settings.update(fixed_ndep=1, fixed_ndep_year=ndep['reference_year'], fixed_ndep_from_year=ndep['apply_from'])
             if study.config.get('input_module','cfx')!='cfx': raise ConfigError('Scenarios require patched cfx input')
             for pft,overrides in v.get('pft_overrides',{}).items():
                 study.ins.resolve('pft',pft)
@@ -184,12 +191,12 @@ def input_overrides(study, exp, dest):
     prepared=study.config.get('prepared_landuse',{})
     if prepared:
         import shutil
-        key='dynamic' if v.get('mode')=='landuse_change' else 'forest_only'
+        key='dynamic' if v.get('mode') in ('landuse_change','controlled_landuse') else 'forest_only'
         if key not in prepared:raise ConfigError(f'Missing prepared_landuse.{key}')
         source=resolve_path(prepared[key],study.path.parent)
         target=dest/'inputs'/'prepared_landuse.txt';target.parent.mkdir(parents=True,exist_ok=True)
         shutil.copy2(source,target);replacements['file_lu']=target.as_posix()
-        if key=='forest_only':
+        if key=='forest_only' or v.get('mode')=='controlled_landuse':
             # Controlled all-forest runs must not retain external land transitions.
             for name in study.ins.params:
                 if name!='file_lu' and (name.startswith('file_lu') or 'grossluc' in name.lower() or 'grossstc' in name.lower() or 'woodharv' in name.lower()):replacements[name]=''

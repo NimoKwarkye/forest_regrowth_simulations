@@ -28,6 +28,9 @@ def biomass_value(value, spec, biomass):
 
 
 def analyze(study, ids=None):
+    if study.config.get('chapman'):
+        from .chapman import analyze as chapman_analyze
+        return chapman_analyze(study, ids)
     if study.config.get("scenarios") is not None:
         from .scenario_analysis import analyze as scenario_analyze
         return scenario_analyze(study,ids)
@@ -133,6 +136,9 @@ def analyze(study, ids=None):
 
 
 def plot(study):
+    if study.config.get('chapman'):
+        from .chapman import plot as chapman_plot
+        return chapman_plot(study)
     if study.config.get("scenarios") is not None:
         from .scenario_analysis import plot as scenario_plot
         return scenario_plot(study)

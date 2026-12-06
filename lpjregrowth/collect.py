@@ -44,11 +44,15 @@ def read_table(path):
 
 
 def validate_table(path, spec, manifest, db):
+    if spec.get('role') == 'forest_age':
+        from .chapman import validate_age_table
+        return validate_age_table(path, spec, manifest, db)
     db.execute('DROP TABLE IF EXISTS record_keys')
     db.execute('CREATE TABLE record_keys (record_key TEXT PRIMARY KEY, lon REAL, lat REAL, year INTEGER)')
     expected = {tuple(x) for x in manifest['sites']}
     years = range(manifest['first_year'], manifest['last_year']+1)
     tolerance = manifest['study'].get('validation', {}).get('harvest_tolerance', 1e-8)
+    mixed = manifest['study'].get('experiment_mode') == 'controlled_landuse'
     controlled = manifest["study"].get("experiment_mode") != "landuse_change"
     counts = 0
     cut_sites = set()
@@ -73,7 +77,7 @@ def validate_table(path, spec, manifest, db):
         if spec.get('nonnegative', False) and value < -1e-8:
             raise ConfigError(f'{path.name}: negative {spec["variable"]} at {site}, {year}')
         role = spec.get('role')
-        if controlled and role in ('harvest_event', 'harvest_total'):
+        if controlled and not mixed and role in ('harvest_event', 'harvest_total'):
             if year > manifest['cut_year'] and abs(value) > tolerance:
                 raise ConfigError(f'Unexpected later harvest: {path.name}, {site}, {year}, {value}')
             if year == manifest['cut_year'] and value > tolerance:
@@ -89,9 +93,9 @@ def validate_table(path, spec, manifest, db):
         covered += 1
     if covered != len(expected) * len(years):
         raise ConfigError(f'{path.name}: incomplete coverage: {covered} site-years; expected {len(expected)*len(years)}')
-    if controlled and spec.get('role') == 'harvest_event' and cut_sites != expected:
+    if controlled and not mixed and spec.get('role') == 'harvest_event' and cut_sites != expected:
         raise ConfigError(f'No measured clear-cut at required sites: {expected-cut_sites}')
-    if controlled and spec.get('role') == 'biomass' and any(biomass_max.get(s, 0) <= 0 for s in expected):
+    if controlled and not mixed and spec.get('role') == 'biomass' and any(biomass_max.get(s, 0) <= 0 for s in expected):
         raise ConfigError('No positive post-cut aboveground tree carbon at one or more sites')
     db.commit()
     return {'variable': spec['variable'], 'rows': counts, 'coverage': 'complete', 'role': spec.get('role')}
@@ -239,7 +243,7 @@ def collect(path):
                 shutil.copy2(source, partial / source.name)
         atomic_json(partial / 'validation.json', {'passed': True, 'checks': checks, 'log_counts': summaries,
                     'optional_incomplete_outputs': optional_incomplete,
-                    'limitations': ['Positive post-cut biomass is checked; exact planting density and species filtering require pilot inspection.',
+                    'limitations': [('Mixed land use: zero forest is allowed; exact-age output checks the common reset; later land-use harvest fluxes require interpretation.' if manifest['study'].get('experiment_mode') == 'controlled_landuse' else 'Positive post-cut biomass is checked; exact planting density and species filtering require pilot inspection.'),
                                     'Input ecology and source/executable correspondence depend on recorded user reviews.']})
         hashes = {p.relative_to(partial).as_posix(): digest(p) for p in partial.rglob('*') if p.is_file()}
         atomic_json(partial / 'checksums.json', hashes)

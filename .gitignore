@@ -36,3 +36,7 @@ finishup.sh
 append_files.sh
 append_runfiles.sh
 !templates/mpi_run_guess_on_tmp.sh
+
+# Prepared Chapman inputs and run products are reproducible, not source files.
+/prepared-chapman/
+/chapman-workspace/

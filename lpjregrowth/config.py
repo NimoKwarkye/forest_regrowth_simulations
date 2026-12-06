@@ -152,7 +152,7 @@ class Study:
         infer_roots(self.cluster, self.instruction_dir)
         self.grid = resolve_path(c['gridlist'], self.path.parent)
         self.root = resolve_path(c['workspace'], self.path.parent) if c.get('workspace') else self.instruction_dir / 'regrowth-workspace'
-        self.ins = Instructions(self.base)
+        self.ins = Instructions(self.base, [resolve_path(p, self.instruction_dir) for p in c.get("additional_ins", [])])
         self.records = read_grid(self.grid)
         self.stand = c.get('stand', 'Forest')
         self.management = c.get('management', 'Forest_management')
@@ -215,6 +215,9 @@ class Study:
 
     def validate(self, remote=False):
         c = self.config
+        if c.get('chapman'):
+            from .chapman import validate_design
+            validate_design(self)
         if c.get("scenarios") is not None and not getattr(self,"scenario_child",False):
             from .scenario_analysis import comparisons
             comparisons(self)
@@ -380,6 +383,8 @@ class Study:
             text += block('st', self.stand, {'management1': self.management, 'stinclude': 1,
                                           'landcover': 'forest', 'naturalveg': 'all', 'intercrop': 'nointercrop'})
         text += ('run_landcover 1\n' if landuse_mode else 'run_landcover 1\nrun_forest 1\n') + 'outputdirectory "./"\n'
+        if self.config.get('experiment_mode') == 'controlled_landuse':
+            text += 'run_urban 1\nrun_crop 1\nrun_pasture 1\nrun_natural 1\nrun_barren 1\ntransfer_level 2\niftransfer_to_new_stand 0\nfrac_fixed_default_crops 1\n'
         text += f'param "file_gridlist" (str "gridlist.txt")\nfirsthistyear {self.first_year}\nlasthistyear {self.last_year}\n'
         if forcing.settings(exp):
             text += '\n! Forcing controls generated from the study configuration\n'
@@ -430,6 +435,15 @@ class Study:
                         'scenario': exp.get('scenario'),
                         'effective_inputs': {k:str(resolve_path(v,parent)) if v else '' for k,(v,parent) in Instructions(target).params.items() if k.startswith('file_') and 'gridlist' not in k},
                         'scenario_input_hashes': {k:digest(resolve_path(v,parent)) for k,(v,parent) in Instructions(target).params.items() if k in replacements and v and resolve_path(v,parent).is_file()} if 'scenario' in exp or self.config.get('prepared_landuse') else {}}
+            if self.config.get('chapman'):
+                import shutil
+                manifest['chapman_reference_hashes'] = {}
+                for key in ('parameters', 'reference_forest'):
+                    source = resolve_path(self.config['chapman'][key], self.path.parent)
+                    snapshot = dest / 'inputs' / ('chapman_' + key + '.csv')
+                    snapshot.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(source, snapshot)
+                    manifest['chapman_reference_hashes'][key] = digest(snapshot)
             atomic_json(dest / 'manifest.json', manifest)
             write_text(dest / 'changes.txt', json.dumps({'before': manifest['original_management'],
                         'after': manifest['generated_management'], 'forcing_settings': forcing.settings(exp), 'stand_before': manifest['original_stand'],

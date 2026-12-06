@@ -383,3 +383,5 @@ regrowth plot --study /path/to/study-scenario.json
 ```
 
 No model rerun is needed for this plotting change.
+
+Chapman–Richards comparison with a common 1901 clearcut, dynamic land use, and paired forcing: see [docs/CHAPMAN_EXPERIMENT.md](docs/CHAPMAN_EXPERIMENT.md) and [study-chapman.json](study-chapman.json).
