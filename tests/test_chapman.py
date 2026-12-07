@@ -109,3 +109,33 @@ class ChapmanTests(Fixture):
         ins=Instructions(self.root/'guess.ins',[self.root/'extra.ins'])
         self.assertEqual(len(ins.definitions['st','Forest']),1)
         self.assertEqual(ins.scalar('fixed_ndep'),'1')
+
+    def test_zero_reported_area_has_no_analysis_weight(self):
+        self.setup_chapman()
+        for i,path in enumerate(self.prepared()):
+            m=self.outputs(path)
+            out=Path(m['work_dir'])/'run1/forest_age.out'
+            # Only one treatment has this rounded-away cohort.
+            if i == 0:
+                with out.open('a') as f:
+                    f.write('10 50 1906 0 0 20\n')
+                other=Path(m['work_dir'])/'run2/forest_age.out'
+                other.write_text(other.read_text().replace('-1 0 0', '0 0 20'))
+            collect(path)
+        analyze(self.study)
+        with closing(sqlite3.connect(self.study.root/'results/chapman.sqlite')) as db:
+            self.assertEqual(db.execute("SELECT model_grid,model_forest FROM cells WHERE experiment='CF' AND lon=11 LIMIT 1").fetchone(), (0,None))
+            self.assertEqual(db.execute("SELECT model_grid FROM cells WHERE experiment='CF' AND lon=10 AND year=1906").fetchone()[0], .4*.1)
+            self.assertEqual(db.execute("SELECT count(*) FROM age_bins WHERE experiment='CF' AND year=1906").fetchone()[0], 1)
+        with (self.study.root/'results/chapman_metrics.csv').open() as f:
+            rows=list(csv.DictReader(f))
+        self.assertEqual(next(r for r in rows if r['experiment']=='CF' and float(r['lon'])==10)['occupied_age_years'], '4')
+        self.assertTrue(plot(self.study))
+
+    def test_negative_area_and_carbon_still_rejected(self):
+        self.setup_chapman();path=self.prepared()[0];m=self.outputs(path)
+        out=self.root/'bad.out'
+        for area,carbon in ((-1e-12,20),(0,-1)):
+            write_text(out,f'Lon Lat Year Age Area AGC\n10 50 1905 0 {area} {carbon}\n')
+            with closing(sqlite3.connect(':memory:')) as db, self.assertRaisesRegex(ConfigError,'Year=1905.*Area=.*AGC='):
+                validate_table(out,self.settings['outputs'][-1],m,db)

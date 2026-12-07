@@ -60,6 +60,7 @@ def validate_age_table(path, spec, manifest, db):
     sites = {tuple(s) for s in manifest['sites']}
     first,last,cut = (manifest[k] for k in ('first_year','last_year','cut_year'))
     count = 0
+    zero_area_rows = 0
     for header,row,_ in read_table(path):
         if set(['Lon','Lat','Year','Age','Area','AGC']) - set(header):
             raise ConfigError('Missing exact-age output columns')
@@ -68,10 +69,12 @@ def validate_age_table(path, spec, manifest, db):
             raise ConfigError('Invalid site/year/age in forest-age output')
         if age == -1:
             if area != 0 or carbon != 0: raise ConfigError('Invalid zero-forest sentinel')
-        elif age < 0 or area <= 0 or area > 1+1e-9 or carbon < -1e-8:
-            raise ConfigError('Invalid forest age, area or carbon')
+        elif age < 0 or area < 0 or area > 1+1e-9 or carbon < -1e-8:
+            raise ConfigError(f'{path}: Invalid forest age, area or carbon at {site}, Year={year:g}, Age={age:g}, Area={area:g}, AGC={carbon:g}')
         elif year >= cut and age > year-cut:
             raise ConfigError(f'Forest age exceeds time since common reset at {site}, {year}; check clearcut and land-cover transfers')
+        if age >= 0 and area == 0:
+            zero_area_rows += 1
         try:
             db.execute('INSERT INTO age_check VALUES (?,?,?,?,?)',(*site,int(year),int(age),area))
         except sqlite3.IntegrityError as exc:
@@ -86,6 +89,8 @@ def validate_age_table(path, spec, manifest, db):
         raise ConfigError('Incomplete forest-age site/year coverage')
     db.commit()
     return {'variable':spec['variable'],'rows':count,'coverage':'complete','role':'forest_age',
+            'zero_area_rows':zero_area_rows,
+            'zero_area_policy':'Retain coverage; zero weight and excluded from occupied-age statistics and plots.',
             'common_reset':'All surviving FOREST area has age zero in cut year; no post-cut age exceeds elapsed years'}
 
 
@@ -174,20 +179,20 @@ def analyze(study, ids=None):
             db.execute('CREATE UNIQUE INDEX cells_key ON cells(experiment,lon,lat,year)')
             cf,ff=c['fixed_experiment'],c['transient_experiment']
             # Attribution requires matching area-by-age histories; fail on mismatched cohorts.
-            mismatch=db.execute('SELECT count(*) FROM ages a LEFT JOIN ages b ON b.experiment=? AND a.lon=b.lon AND a.lat=b.lat AND a.year=b.year AND a.age=b.age WHERE a.experiment=? AND (b.age IS NULL OR abs(a.area-b.area)>1e-8)',(cf,ff)).fetchone()[0]
-            mismatch+=db.execute('SELECT count(*) FROM ages a LEFT JOIN ages b ON b.experiment=? AND a.lon=b.lon AND a.lat=b.lat AND a.year=b.year AND a.age=b.age WHERE a.experiment=? AND b.age IS NULL',(ff,cf)).fetchone()[0]
+            mismatch=db.execute('SELECT count(*) FROM ages a LEFT JOIN ages b ON b.experiment=? AND a.lon=b.lon AND a.lat=b.lat AND a.year=b.year AND a.age=b.age WHERE a.experiment=? AND a.area>0 AND (b.age IS NULL OR b.area<=0 OR abs(a.area-b.area)>1e-8)',(cf,ff)).fetchone()[0]
+            mismatch+=db.execute('SELECT count(*) FROM ages a LEFT JOIN ages b ON b.experiment=? AND a.lon=b.lon AND a.lat=b.lat AND a.year=b.year AND a.age=b.age WHERE a.experiment=? AND a.area>0 AND (b.age IS NULL OR b.area<=0)',(ff,cf)).fetchone()[0]
             if mismatch: raise ConfigError('Fixed/transient runs have different age-area histories; cannot attribute their difference solely to environmental forcing')
             db.execute('CREATE TABLE paired AS SELECT a.lon,a.lat,a.year,a.model_grid-b.model_grid AS environment_grid,a.model_forest-b.model_forest AS environment_forest FROM cells a JOIN cells b USING(lon,lat,year) WHERE a.experiment=? AND b.experiment=?',(ff,cf))
             export_query(db,pending/'chapman_cell_year.csv','SELECT *,model_grid-chapman_grid AS bias_grid,model_forest-chapman_forest AS bias_forest FROM cells ORDER BY experiment,lon,lat,year')
             export_query(db,pending/'environment_cell_year.csv','SELECT * FROM paired ORDER BY lon,lat,year')
             # Metrics describe actual age-year samples, not a fitted timeless growth curve.
-            export_query(db,pending/'chapman_metrics.csv','SELECT experiment,lon,lat,count(*) AS occupied_age_years,sum(area*(model-chapman))/sum(area) AS mean_bias,sqrt(sum(area*(model-chapman)*(model-chapman))/sum(area)) AS rmse FROM ages WHERE year>=? AND age>=0 GROUP BY experiment,lon,lat',(study.cut_year,))
+            export_query(db,pending/'chapman_metrics.csv','SELECT experiment,lon,lat,count(*) AS occupied_age_years,sum(area*(model-chapman))/sum(area) AS mean_bias,sqrt(sum(area*(model-chapman)*(model-chapman))/sum(area)) AS rmse FROM ages WHERE year>=? AND age>=0 AND area>0 GROUP BY experiment,lon,lat',(study.cut_year,))
             from .scenario_analysis import area_weights
             weights=area_weights(study)
             if set(weights)!=set(parameters): raise ConfigError('Whole-domain summaries require cell area weights')
             db.execute('CREATE TABLE weights(lon REAL,lat REAL,cell_area REAL,PRIMARY KEY(lon,lat))')
             db.executemany('INSERT INTO weights VALUES (?,?,?)', [(*site,value) for site,value in weights.items()])
-            db.execute('CREATE TABLE age_bins AS SELECT experiment,year,cast(age/20 AS INT)*20 AS age_bin,sum(area*cell_area) AS forest_area_m2,sum(area*cell_area*model)/sum(area*cell_area) AS model_forest,sum(area*cell_area*chapman)/sum(area*cell_area) AS chapman_forest FROM ages JOIN weights USING(lon,lat) WHERE age>=0 AND year>=? GROUP BY experiment,year,age_bin',(study.cut_year,))
+            db.execute('CREATE TABLE age_bins AS SELECT experiment,year,cast(age/20 AS INT)*20 AS age_bin,sum(area*cell_area) AS forest_area_m2,sum(area*cell_area*model)/sum(area*cell_area) AS model_forest,sum(area*cell_area*chapman)/sum(area*cell_area) AS chapman_forest FROM ages JOIN weights USING(lon,lat) WHERE age>=0 AND area>0 AND year>=? GROUP BY experiment,year,age_bin',(study.cut_year,))
             export_query(db,pending/'chapman_age_year_bins.csv','SELECT * FROM age_bins ORDER BY experiment,year,age_bin')
             export_query(db,pending/'chapman_domain_metrics.csv','SELECT experiment,year,sum(cell_area*(model_grid-chapman_grid))/sum(cell_area) AS mean_bias_grid,sqrt(sum(cell_area*(model_grid-chapman_grid)*(model_grid-chapman_grid))/sum(cell_area)) AS rmse_grid FROM cells JOIN weights USING(lon,lat) WHERE year>=? GROUP BY experiment,year',(study.cut_year,))
             db.commit()
@@ -203,6 +208,7 @@ def analyze(study, ids=None):
           'Net land-cover fractions omit hidden gross turnover.',
           '2041 extends beyond observations: dynamic land use holds 2020; reference land use holds 1900; FF weather recycles after 2023, CO2 holds 2022 and N deposition holds 2020.',
           'Age 0 model output may include growth during the reset year; it is not an instantaneous bare-ground measurement.',
+          'Zero reported forest-area rows are retained with zero weight and excluded from occupied-age statistics and plots; output rounding may hide tiny positive areas.',
           'Forest-density values are undefined without FOREST area; gridcell forest contribution is zero.',
           'Nonforest crops use the supplied crop_n_hilda_plus profile with latitude-appropriate default rainfed crop fractions; crop-specific area histories are unavailable.',
           'FOREST excludes woody biomass in NATURAL or other land-cover classes; it is not total ecosystem biomass.']})
@@ -229,9 +235,9 @@ def plot(study):
             ages=np.arange(max(study.config['analysis']['summary_ages'])+1)
             ax.plot(ages,[chapman_carbon(int(a),parameters[lon,lat],c['carbon_fraction']) for a in ages],color='black',ls='--',label='Chapman (no calendar-year forcing)')
             for exp,color in [(c['fixed_experiment'],palette(0.)),(c['transient_experiment'],palette(1.))]:
-                rows=db.execute('SELECT age,model FROM ages WHERE experiment=? AND lon=? AND lat=? AND year-age=? AND age>=0 ORDER BY age',(exp,lon,lat,study.cut_year)).fetchall()
+                rows=db.execute('SELECT age,model FROM ages WHERE experiment=? AND lon=? AND lat=? AND year-age=? AND age>=0 AND area>0 ORDER BY age',(exp,lon,lat,study.cut_year)).fetchall()
                 if rows: ax.plot(*zip(*rows),color=color,label=f'{exp}: {study.cut_year} reset cohort')
-                data=db.execute('SELECT year,age,model,chapman FROM ages WHERE experiment=? AND lon=? AND lat=? AND year>=? AND age>=0 ORDER BY year,age',(exp,lon,lat,study.cut_year)).fetchall()
+                data=db.execute('SELECT year,age,model,chapman FROM ages WHERE experiment=? AND lon=? AND lat=? AND year>=? AND age>=0 AND area>0 ORDER BY year,age',(exp,lon,lat,study.cut_year)).fetchall()
                 heat=np.full((141,study.last_year-study.cut_year+1),np.nan)
                 diff=heat.copy()
                 for year,age,model,reference in data:

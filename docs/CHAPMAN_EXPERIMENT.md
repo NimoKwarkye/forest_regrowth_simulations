@@ -181,3 +181,21 @@ can be younger than 60. Each is compared against its own Chapman age. The origin
 change the composition of the surviving patches. The Chapman reference has no
 calendar-year forcing dimension, uncertainty bands or age-fit support metadata.
 The 12,297-point domain is the overlap sample, not complete global forest coverage.
+
+### Rounded zero-area output rows
+
+Area is printed to 12 decimal places, so a tiny positive forest cohort can be
+reported with Area=0 while its per-forest-area AGC remains positive. Collection
+accepts these rows and reports their count as `zero_area_rows` in validation.json.
+They retain site/year coverage and contribute zero to gridcell biomass. Analysis
+excludes them from occupied-age counts, age-band statistics, site curves and
+heatmaps, and ignores zero-area-only differences in paired age coverage. A cell
+with no positive reported forest area has zero gridcell forest carbon and undefined
+forest-density carbon. Negative area, invalid carbon, duplicate rows and impossible
+post-cut ages remain errors; raw outputs are not modified.
+
+For runs previously rejected for zero reported area, update the tool and rerun
+`collect` with the original execution manifest using the updated repository's
+`regrowth.py`. There is no need to prepare or submit new simulations. Keep the
+original work directories; collection merges their rank outputs again. Previous
+partial archives are retained. Then rerun analysis and plotting.
